@@ -1,0 +1,1 @@
+timestamp_utc,eye_timestamp_utc,sensor_timestamp_utc,eye_valid,ear,blink_count,blinks_per_min,closure_s,perclos_pct,sensor_valid,temperature_c,humidity_pct,light_lux,environment_valid,temperature_status,humidity_status,light_status,gap_s,integration_valid,reason,trend,baseline_delta,messages,eye_error,sensor_error,environment_error
