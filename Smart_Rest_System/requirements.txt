@@ -1,0 +1,6 @@
+# 향후 하드웨어 구현용. 현재 골격은 Python 3.10+ 표준 라이브러리만 사용한다.
+opencv-python
+mediapipe
+pyserial
+# 대시보드 추이 그래프용
+matplotlib

@@ -1,0 +1,88 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>눈 활동 분석 · Smart Rest</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#f3f6f6;color:#142f36;font:15px/1.6 "Malgun Gothic",sans-serif;max-width:1120px;padding:30px 5%}header,section,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{padding-bottom:19px;border-bottom:1px solid #d7e2e1;letter-spacing:2px}header b{display:flex;align-items:center;gap:10px}small,p,footer{color:#536c72}h1{font-size:32px;margin:25px 0 0;letter-spacing:-1px}p{margin:4px 0 20px}button{cursor:pointer;padding:13px 18px;border:1px solid #bad0ce;background:white;border-radius:10px;color:inherit;font-weight:bold}button:hover{filter:brightness(.95)}#start{background:#086859;color:white;border:none}button:disabled{opacity:.45;cursor:default}article,aside{border:1px solid #dbe5e5;background:white;border-radius:18px;padding:24px;margin-top:16px}main{display:grid;grid-template-columns:2fr 3fr;gap:16px}aside{background:#10383d;color:white;text-align:center}aside small{color:#b7d9d7}#ring{margin:18px auto;width:180px;height:180px;border-radius:50%;background:#315257;padding:13px}#ring div{border-radius:50%;height:100%;background:#10383d;display:grid;place-content:center}strong{font-size:40px}#mode{background:#d6f2ea;color:#075c51;border-radius:20px;padding:5px 12px;font-weight:bold}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metrics b{font-size:26px;display:block;margin-top:8px}.bar{height:7px;background:#e9efef;border-radius:8px;margin:7px 0 19px;overflow:hidden}.bar div{height:100%;background:#119683}#notice{background:#fff6df;padding:14px 20px;border-radius:12px;margin-top:16px;color:#705018;overflow-wrap:anywhere}a{color:inherit;font-weight:bold}footer{font-size:13px;margin:18px 0}video,#preview{width:100%;transform:scaleX(-1);border-radius:12px}#state{overflow-wrap:anywhere} @media(max-width:740px){main,.metrics{grid-template-columns:1fr}body{padding:18px}article{padding:18px}}
+</style>
+<header><b><svg width="36" height="26" viewBox="0 0 36 26"><path d="M2 13Q18 -9 34 13Q18 35 2 13Z" stroke="#086859" stroke-width="3" fill="none"/><circle cx="18" cy="13" r="6" fill="#086859"/></svg>SMART REST</b><small>LOCAL · SMART REST</small></header>
+<section><div><h1>눈 활동 분석</h1><p id="period">Python 연결 중</p></div><div><button id="demo">예시 보기</button> <button id="start" disabled>측정 시작</button></div></section>
+<div id="notice" hidden>실측에 필요한 <a href="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task" target="_blank" rel="noreferrer">얼굴 검출 모델 다운로드 ↗</a> 후 face_landmarker.task를 Smart_Rest_System 폴더에 넣고 새로고침하세요.</div>
+<main><aside><span id="mode">측정 대기</span><div id="ring"><div><strong id="total">—</strong><small>WLC / 100</small></div></div><div id="state" role="status">카메라가 꺼져 있습니다.</div><video hidden muted autoplay playsinline></video><canvas id="preview" hidden></canvas></aside>
+<article><div class="row"><b>지표별 점수</b><small>정규화 점수 × 가중치</small></div><br><div id="parts"></div><small id="quality">유효 관측률 —</small></article></main>
+<div class="metrics"><article>실시간 EAR<b id="ear">—</b><small id="avg">구간 평균 —</small></article><article>깜빡임 빈도<b id="blink">—</b><small id="ref">개인 기준 —</small></article><article>눈 감김 비율<b id="pct">—</b><small>PERCLOS</small></article></div>
+<article class="row"><b>환경 센서 · 미연결</b><span>온도 — °C　 습도 — %　 조도 — lx</span></article>
+<footer>이 PC에서만 분석하며 영상을 저장하지 않습니다. 환경 측정값은 점수에 포함되지 않습니다. 의료 진단용이 아닌 실험용 지표입니다.</footer>
+<script>
+const $=id=>document.getElementById(id), put=(id,x)=>$(id).textContent=x, video=document.querySelector('video'),canvas=document.createElement('canvas')
+let settings, token='',run=0
+const fmt=(x,n=1)=>x==null?'—':x.toFixed(n)
+async function api(path,body){
+ const r=await fetch('/'+path,path==='settings'?{}:{method:'POST',headers:{'X-Session':token},body})
+ const obj=await r.json()
+ if(!r.ok)throw Error(obj.message||'서버 요청 실패')
+ return obj
+}
+function draw(e={},mode='측정 대기'){
+ const w=e.window,s=e.score
+ put('mode',mode);put('total',fmt(s?.total));put('ear',fmt(e.ear,3));put('avg','구간 평균 '+fmt(w?.mean_ear,3))
+ put('blink',fmt(e.blinks_per_min)+' 회/분');put('ref','개인 기준 '+fmt(e.baseline?.blinks_per_min)+' 회/분');put('pct',fmt(e.perclos_pct)+' %')
+ put('quality','유효 관측률 '+(w?fmt(w.coverage*100)+'%':'—'))
+ put('state',e.ear==null && s?.total!=null?'잠시 미검출 · 직전 구간 점수 표시':e.error||(e.valid?(s.total>=settings.rest?'잠시 눈을 쉬어 주세요.':'유효한 구간입니다.'):'카메라가 꺼져 있습니다.'))
+ $('ring').style.background='conic-gradient(#61dfc0 '+(s?.total||0)+'%,#315257 0)'
+ $('parts').replaceChildren()
+ for(const [key,label] of Object.entries({perclos:'PERCLOS',blink:'깜빡임 변화',ear:'EAR 변화'})){
+ const v=s?.parts[key]
+ $('parts').insertAdjacentHTML('beforeend','<div class="row">'+label+'<b>'+fmt(v)+' × '+settings.weights[key]+'</b></div><div class="bar"><div style="width:'+(v||0)+'%"></div></div>')
+ }
+}
+const preview=$('preview')
+function showFrame(e){
+ const ctx=preview.getContext('2d')
+ ctx.drawImage(canvas,0,0)
+ ctx.fillStyle=e.threshold!=null && e.ear!=null && e.ear<e.threshold?'#ff3030':'#00ff60'
+ for(const [x,y] of e.landmarks||[]){
+   ctx.beginPath()
+   ctx.arc(x,y,3,0,2*Math.PI)
+   ctx.fill()
+ }
+ video.hidden=true
+ preview.hidden=false
+}
+function stop(){
+ preview.hidden=true
+ preview.width=canvas.width=0
+ run++;video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;video.hidden=true
+ if(token)api('stop').catch(()=>{})
+ token='';draw();put('start','측정 시작');$('demo').disabled=false
+}
+$('demo').onclick=async()=>{
+ const id=++run
+ try{const e=await api('demo');if(id===run){draw(e,'합성 예시 · 실측 아님');put('state','Python 계산 예시 · 카메라 꺼짐')}}catch(e){put('state',e.message)}
+}
+$('start').onclick=async()=>{
+ if(video.srcObject)return stop()
+ const id=++run
+ $('demo').disabled=$('start').disabled=true
+ try{
+ const stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false})
+ if(id!==run){stream.getTracks().forEach(t=>t.stop());return}
+ video.srcObject=stream;video.hidden=false;await video.play()
+ if(id!==run)return
+ const session=await api('start')
+ if(id!==run)return
+ token=session.token;put('start','측정 종료');$('start').disabled=false
+ draw({},'실측 중');put('state','얼굴 검출 준비 중')
+ canvas.width=640;canvas.height=Math.round(640*video.videoHeight/video.videoWidth)
+ preview.width=canvas.width;preview.height=canvas.height
+ while(id===run){
+ canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height)
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.85))
+ if(id!==run)return
+ const e=await api('frame',blob)
+ if(id===run){showFrame(e);draw(e,'실측 중')}
+ await new Promise(resolve=>setTimeout(resolve,35))
+ }
+ }catch(e){if(id===run){stop();put('state',e.message)}}finally{$('start').disabled=false}
+}
+window.addEventListener('pagehide',()=>{if(settings)stop()})
+api('settings').then(s=>{settings=s;put('period',s.size+'초 구간 · '+s.step+'초마다 갱신');$('notice').hidden=s.model;$('start').disabled=!s.model;draw()}).catch(e=>put('state',e.message))
+</script></html>
