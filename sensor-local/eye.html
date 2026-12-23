@@ -1,0 +1,42 @@
+<style>
+main{padding-top:18px}section{margin:18px 0 12px}h1{font-size:30px}
+article{padding:18px}strong{line-height:1.6;font-size:40px}
+#eyes{background:#143e3b;color:white;display:grid;grid-template-columns:1.5fr repeat(3,1fr);gap:14px;align-items:center}
+#eyes small{color:#bee1d7;display:block}#eyes b{display:block;font:600 34px/1.6 Arial}
+#view{border-radius:12px;overflow:hidden;background:#092e2b;display:grid;place-items:center;height:146px}
+#view>*{grid-area:1/1}#view video{width:100%;height:146px;object-fit:contain;transform:scaleX(-1)}
+#cards svg{height:65px}
+@media(max-width:740px){#eyes{grid-template-columns:repeat(3,1fr);gap:8px}#view{grid-column:1/-1}#eyes b{font-size:24px}#eyes small{font-size:12px}}
+</style>
+<section><div><h1>눈 활동과 환경</h1><p id="eyeState" role="status">카메라 대기 중 · 영상은 이 브라우저에서만 처리됩니다.</p></div>
+<button id="camera">카메라 시작</button></section>
+<article id="eyes">
+<div id="view"><small id="off">미리보기 꺼짐</small><video muted playsinline hidden></video></div>
+<div>눈 뜬 정도<b id="ear">—</b><small>실시간 EAR</small></div>
+<div>깜빡임<b id="blinks">—</b><small>최근 60초 · 회</small></div>
+<div>눈 감김<b id="closed">—</b><small>관측 시간 대비</small></div>
+</article>
+<style>
+#analysis{margin-top:14px}
+#summary{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+#score{font:bold 38px Arial;color:#096556}
+#signal{padding:10px 14px;background:#e9f5ef;border-radius:9px;margin:10px 0;font-weight:bold}
+#signal.warn{background:#fff0cd;color:#803a00;border-left:5px solid #cb6400}
+summary{cursor:pointer}#analysis input{width:75px;padding:6px;margin:4px;border:1px solid #acc5bd;border-radius:6px}
+</style>
+<article id="analysis">
+<div id="summary"><div>안구 WLC　<b id="score">—</b> / 100</div>
+<div><b id="parts">정규화 점수 대기 중</b><p id="progress"></p></div></div>
+<div id="signal" role="status">카메라 보정 후 첫 환경 데이터부터 함께 측정합니다.</div>
+<p id="delta"></p>
+<details><summary>판정 기준 및 환경 변화 설정</summary>
+<p>눈을 뜬 5초의 EAR 중앙값을 기준으로 70% 미만을 눈 감김으로 봅니다. 0.06~0.5초 동안 감았다 뜨면 깜빡임 1회입니다.</p>
+<p>60초 중 51초 이상 관측해야 합니다. 첫 유효 구간에서 깜빡임이 있어야 개인 기준이 정해집니다. 이후 10초마다 최근 60초를 평가합니다.</p>
+<p>각 항목을 0~100점으로 환산합니다. 눈 감김 비율 0~30%, 기준 대비 깜빡임 빈도 변화 20~100% (증가·감소 모두), 평균 EAR 감소 0~30%에 각각 50%, 30%, 20%를 적용합니다. 합계 60점 이상이면 알립니다.</p>
+<p>첫 기준 구간 평균과 최근 10초 평균의 차이가 아래 값 이상이면 표시합니다. 조도는 센서 원시값입니다. 설정값은 실험용이며 환경 변화만으로 원인을 확정할 수 없습니다.</p>
+<label>조도 <input id="lightLimit" type="number" min="1" value="100"> ADC</label>
+<label>온도 <input id="tempLimit" type="number" step="0.1" min="0.1" value="2"> °C</label>
+<label>습도 <input id="rhLimit" type="number" step="0.1" min="0.1" value="10"> %p</label>
+<p>측정값은 의료 진단용이 아닙니다. 카메라를 중지하면 기준이 초기화됩니다.</p>
+</details></article>
+<script type="module" src="/eye.js"></script>

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>환경 모니터 · UNO R3</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f4;color:#173332;font:15px/1.6 "Malgun Gothic",sans-serif}
+main{max-width:1100px;margin:auto;padding:5vh 5%}
+header,section,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:22px;border-bottom:1px solid #ccd8d6;font-weight:bold;letter-spacing:1px}
+header b{background:#174f48;color:white;padding:7px 10px;border-radius:10px;margin-right:10px}
+small,footer,p{color:#536965;font-size:14px}
+h1{font-size:clamp(30px,5vw,44px);letter-spacing:-2px;margin:0}
+section{margin:36px 0 24px}
+p{margin:5px 0}
+button{border:none;border-radius:12px;background:#096556;color:white;font:bold 16px inherit;font-family:inherit;font-size:16px;padding:15px 24px;cursor:pointer}
+button:disabled{opacity:.6}
+article{background:white;border:1px solid #dde6e4;border-radius:20px;padding:24px;min-width:0}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+h2{margin:0;font-size:17px}
+i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ink);margin-right:9px}
+strong{font:600 48px/2 Arial;color:var(--ink);letter-spacing:-2px;margin-right:8px}
+svg{display:block;width:100%;background:repeating-linear-gradient(#ebefee 0 1px,transparent 1px 25%);border-bottom:1px solid #ebefee;margin:10px 0}
+footer{font-size:12px}
+.log{margin-top:20px;overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+td,th{padding:11px 0;border-bottom:1px solid #eef1f0}
+th{color:#536965;font-weight:normal}
+td:first-child,th:first-child{text-align:left}
+#hint{margin-top:20px}
+@media(max-width:740px){#cards{grid-template-columns:1fr}article{padding:18px}section{margin:20px 0}svg{height:80px}strong{line-height:1.5}}
+</style>
+<main>
+<header><span><b>∿</b> SMART REST</span><small>UNO R3 · USB · 9600 baud</small></header>
+<section><div><h1>환경 모니터</h1><p id="status" role="status">연결 대기 중 · 아두이노 포트를 선택하세요.</p></div>
+<button id="connect">USB 연결하기</button></section>
+<div id="cards"></div>
+<article class="log"><h2>최근 측정 기록</h2>
+<table><thead><tr><th>수신 시각</th><th>조도 원시값</th><th>온도 (°C)</th><th>습도 (%)</th></tr></thead>
+<tbody id="rows"><tr><td colspan="4">첫 측정값을 기다리고 있습니다.</td></tr></tbody></table></article>
+<p id="hint">Chrome 또는 Edge에서 Arduino IDE 시리얼 모니터를 닫고 연결하세요. 그래프는 최근 30회 측정값을 보여줍니다. 새로고침하면 기록이 사라집니다.</p>
+</main>
+<script>
+const get=id=>document.getElementById(id)
+const button=get('connect'), say=s=>get('status').textContent=s
+const metrics=[['조도','ADC','#a06000',0,1023],['온도','°C','#c54c39',0,50],['습도','%','#147797',0,100]]
+const cards=metrics.map(([name,unit,color])=>{
+  const card=document.createElement('article')
+  card.style.setProperty('--ink',color)
+  card.innerHTML='<h2><i></i>'+name+'</h2><strong>—</strong>'+unit+
+    '<svg viewBox="0 0 260 90" preserveAspectRatio="none"></svg><footer><span>최저 —</span><span>최고 —</span></footer>'
+  get('cards').append(card)
+  return card
+})
+let historyData=[],last=0,reader,stopping=false
+function parse(line){
+  const fields=line.trim().split(',').map(v=>v.trim())
+  if(fields.length!==3 || fields.some(v=>! /^(NaN|-?\d+(?:\.\d+)?)$/i.test(v))) return
+  const values=fields.map(Number)
+  if(!Number.isInteger(values[0])||values[0]<0||values[0]>1023) return
+  return values.map((v,i)=>Number.isFinite(v)&&(i!==2||v>=0&&v<=100)?v:null)
+}
+function render(){
+  cards.forEach((card,i)=>{
+    const series=historyData.map(r=>r.values[i]),valid=series.filter(v=>v!==null)
+    const fmt=v=>v==null?'—':v.toFixed(i?1:0)
+    card.querySelector('strong').textContent=fmt(series.at(-1))
+    const spans=card.querySelectorAll('span')
+    spans[0].textContent='최저 '+fmt(valid.length?Math.min(...valid):null)
+    spans[1].textContent='최고 '+fmt(valid.length?Math.max(...valid):null)
+    const lo=Math.min(metrics[i][3],...valid),hi=Math.max(metrics[i][4],...valid)
+    let path='',points=''
+    series.forEach((v,j)=>{
+      if(v===null)return
+      const x=257-(series.length-1-j)*254/29,y=87-84*(v-lo)/(hi-lo)
+      path+=(series[j-1]==null?'M':'L')+x+' '+y
+      points+='<circle cx="'+x+'" cy="'+y+'" r="2.5" fill="var(--ink)"/>'
+    })
+    card.querySelector('svg').innerHTML='<path d="'+path+'" stroke="var(--ink)" stroke-width="2" fill="none"/>'+points
+  })
+  get('rows').innerHTML=historyData.slice(-6).reverse().map(r=>'<tr><td>'+r.time+'</td>'+r.values.map(v=>'<td>'+(v??'오류')+'</td>').join('')+'</tr>').join('')
+}
+async function receive(port){
+  let errors=0
+  while(!stopping && port.readable){
+    const before=last
+    try{
+      await readStream(port)
+      return
+    }catch(e){
+      if(stopping)return
+      if(last!==before)errors=0
+      if(!port.readable || ++errors>3 || !['FramingError','BufferOverrunError','BreakError','ParityError','UnknownError','NetworkError'].includes(e.name))throw e
+      say('통신 재시도 '+errors+'/3 · '+e.name)
+      await new Promise(resolve=>setTimeout(resolve,300))
+    }
+  }
+}
+async function readStream(port){
+  const decoder=new TextDecoder()
+  let pending=''
+  reader=port.readable.getReader()
+  try{
+    while(!stopping){
+      const {value,done}=await reader.read()
+      if(done)break
+      pending+=decoder.decode(value,{stream:true})
+      const lines=pending.split('\n')
+      pending=lines.pop().slice(-256)
+      for(const line of lines){
+        const values=parse(line)
+        if(!values)continue
+        last=Date.now()
+        window.dispatchEvent(new CustomEvent('environment',{detail:values}))
+        const time=new Date(last).toTimeString().slice(0,8)
+        historyData.push({time,values})
+        if(historyData.length>30)historyData.shift()
+        render()
+        say('수신 중 · '+time+(values.includes(null)?' · DHT11 측정 오류':''))
+      }
+    }
+  } finally {reader.releaseLock();reader=null}
+}
+if(!navigator.serial){button.disabled=true;say('PC용 Chrome 또는 Edge에서 열어 주세요.')}
+button.onclick=async()=>{
+  button.disabled=true
+  if(button.dataset.active){stopping=true;await reader?.cancel().catch(()=>{});return}
+  let port,opened=false,timer
+  try{
+    port=await navigator.serial.requestPort()
+    await port.open({baudRate:9600,bufferSize:4096})
+    opened=true
+    stopping=false
+    historyData=[]
+    render()
+    last=Date.now()
+    say('연결됨 · 첫 측정값 대기 중')
+    timer=setInterval(()=>{if(Date.now()-last>7000)say('수신 지연 · 마지막 기록 표시 중 · 배선과 스케치를 확인하세요.')},1000)
+    button.textContent='연결 해제'
+    button.dataset.active='yes'
+    button.disabled=false
+    await receive(port)
+    say(stopping?'연결 해제됨':'USB 연결이 끊겼습니다.')
+  }catch(e){
+    say(opened?'수신 중단 · '+e.name+' · '+e.message:e.name==='NotFoundError'?'포트 선택을 취소했습니다.':'연결 실패 · 시리얼 모니터와 다른 연결을 닫고 다시 시도하세요. '+e.message)
+  }finally{
+    clearInterval(timer)
+    window.dispatchEvent(new Event('environment-off'))
+    delete button.dataset.active
+    if(opened)await port.close().catch(()=>{})
+    button.textContent='USB 연결하기'
+    button.disabled=false
+  }
+}
+</script></html>
